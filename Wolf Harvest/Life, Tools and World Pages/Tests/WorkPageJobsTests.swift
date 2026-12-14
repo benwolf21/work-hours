@@ -26,6 +26,25 @@ final class WorkPageJobsTests: XCTestCase {
     }
 
     #if SWIFT_PACKAGE
+    func testStandaloneRateAcceptsBothDecimalSeparatorsAndSurvivesReload() throws {
+        let shift = WorkHourEntry(date: Date(), hours: 4, minutes: 0)
+        for (text, expected) in [("20.50", 20.5), (" 20,50 ", 20.5), ("20,5", 20.5),
+                                 (".75", 0.75), (",01", 0.01), ("1000", 1000.0)] {
+            let rate = try XCTUnwrap(HourlyRate(text))
+            XCTAssertEqual(rate.dollars, expected)
+            home.set(rate.storageText, forKey: "workHourlyRateText")
+            XCTAssertEqual(WorkJobs.grossPay([shift]), 4 * expected, accuracy: 0.001)
+        }
+    }
+
+    func testStandaloneRateRejectsAmbiguousAmountsAndNumericLiterals() {
+        for text in ["1,000", "1.000", "20,555", "1,000.50", "1 000", "20..5", "20,",
+                     "0x20", "1e3", "1e308", "nan", "inf", "-1", "0", "0,00", "", " ",
+                     String(repeating: "9", count: 200)] {
+            XCTAssertNil(HourlyRate(text), text)
+        }
+    }
+
     func testDuplicateIdentityCannotRemoveTwoShiftsAtOnce() throws {
         let first = WorkHourEntry(date: Date(timeIntervalSince1970: 1), hours: 3, minutes: 20)
         let second = WorkHourEntry(id: first.id, date: first.date, hours: 2, minutes: 30, jobID: "job2")
