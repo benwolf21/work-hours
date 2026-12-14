@@ -504,7 +504,7 @@ extension WorkHoursPanel {
 
             if showWorkSummary {
                 HStack(alignment: .top, spacing: 8) {
-                    workSummaryCard("This pay period", minutes: lastFourteenDaysMinutes, grossPay: grossPayLastFourteenDays, detail: "The last 14 days", big: true)
+                    workSummaryCard(payPeriodCardTitle, minutes: payPeriodCardMinutes, grossPay: Double(payPeriodCardMinutes) / 60.0 * hourlyRate, detail: payPeriodCardDetail, big: true)
                     workSummaryCard("Today", minutes: todayMinutes, grossPay: Double(todayMinutes) / 60.0 * hourlyRate)
                         .frame(maxWidth: 200)
                 }

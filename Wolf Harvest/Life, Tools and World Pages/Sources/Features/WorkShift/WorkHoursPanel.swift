@@ -479,6 +479,36 @@ struct WorkHoursPanel: View {
             .reduce(0) { $0 + paidMinutes(for: $1) }
     }
 
+    var payPeriodCardMinutes: Int {
+        guard let period = WolfPayPeriodClock.currentPeriod(in: jobDefaults) else { return lastFourteenDaysMinutes }
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: period.start)
+        let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: period.end)) ?? period.end
+        return entries
+            .filter { $0.date >= start && $0.date < end }
+            .reduce(0) { $0 + paidMinutes(for: $1) }
+    }
+
+    var payPeriodCardTitle: String {
+        WolfPayPeriodClock.currentPeriod(in: jobDefaults) == nil ? "Last 14 days" : "This pay period"
+    }
+
+    var payPeriodCardDetail: String {
+        guard let period = WolfPayPeriodClock.currentPeriod(in: jobDefaults) else { return "Add a pay stub to use your real pay period" }
+        return WolfPayPeriodClock.compactRangeLabel(for: period)
+    }
+
+    var payScheduleWord: String {
+        guard let period = WolfPayPeriodClock.currentPeriod(in: jobDefaults) else { return "Pay schedule not set" }
+        let days = (Calendar.current.dateComponents([.day], from: period.start, to: period.end).day ?? 13) + 1
+        switch days {
+        case ...8: return "Weekly"
+        case 9...14: return "Biweekly"
+        case 15...17: return "Twice a month"
+        default: return "Monthly"
+        }
+    }
+
     /// The real "Paycheck Window" figure — same rolling-window shape as `lastFourteenDaysMinutes`, just
     /// parameterized by the length actually learned from a verified paycheck instead of a hardcoded 14.
     var lastPayPeriodMinutes: Int {
@@ -528,7 +558,7 @@ struct WorkHoursPanel: View {
     }
 
     var employerProfileSummaryText: String {
-        "\(workEmployerName) • \(moneyText(hourlyRate))/hr • Biweekly • \(payrollConfidenceText) confidence"
+        "\(workEmployerName) • \(moneyText(hourlyRate))/hr • \(payScheduleWord) • \(payrollConfidenceText) confidence"
     }
 
     var liveGrossPayToday: Double {

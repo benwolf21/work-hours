@@ -1462,7 +1462,7 @@ struct PaycheckPanel: View {
     }
 
     func paidMinutes(for entry: WorkHourEntry) -> Int {
-        max(entry.totalMinutes - breakMinutesFromSavedRange(for: entry), 0)
+        entry.totalMinutes
     }
 
     func breakMinutesFromSavedRange(for entry: WorkHourEntry) -> Int {

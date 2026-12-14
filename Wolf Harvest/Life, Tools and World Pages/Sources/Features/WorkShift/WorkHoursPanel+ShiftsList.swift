@@ -784,7 +784,7 @@ extension WorkHoursPanel {
     }
 
     func paidMinutes(for entry: WorkHourEntry) -> Int {
-        max(entry.totalMinutes - breakMinutesFromSavedRange(for: entry), 0)
+        entry.totalMinutes
     }
 
     func tileColor(for entry: WorkHourEntry) -> Color {

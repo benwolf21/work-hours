@@ -92,6 +92,7 @@ final class WorkShiftStore: ObservableObject {
         guard !isClockedIn else { return false }
 
         ArrivalProofScheduler.cancelClockInPrompts()
+        WorkShiftStartReminders.cancelForCurrentShift(now: startDate)
         defaults.set(startDate.timeIntervalSince1970, forKey: "workClockInTimestamp")
         defaults.set(source == "auto_arrival", forKey: "workShiftWasAutoStarted")
 
@@ -233,11 +234,9 @@ final class WorkShiftStore: ObservableObject {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [
             "wolf.liveShift.breakReminder",
             "wolf.liveShift.shiftEndingSoon",
-            "wolf.liveShift.clockOutReminder",
-            "wolf.shift.startReminder.60",
-            "wolf.shift.startReminder.45",
-            "wolf.shift.startReminder.15"
+            "wolf.liveShift.clockOutReminder"
         ])
+        WorkShiftStartReminders.cancelForCurrentShift()
     }
 
     /// Starts a Live Activity if none is running, or adopts one already running (started from
@@ -313,5 +312,21 @@ final class WorkShiftStore: ObservableObject {
         WolfAppGroup.defaults.set(defaults.double(forKey: "workClockInTimestamp"), forKey: "workClockInTimestamp")
         WolfAppGroup.defaults.set(defaults.string(forKey: "workHourlyRateText") ?? "", forKey: "workHourlyRateText")
         WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
+enum WorkShiftStartReminders {
+    static let prefix = "wolf.shift.startReminder."
+
+    static func cancelForCurrentShift(now: Date = Date()) {
+        let limit = now.addingTimeInterval(3 * 60 * 60).timeIntervalSince1970
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let ids = requests.map(\.identifier).filter { id in
+                guard id.hasPrefix(prefix), let stamp = id.split(separator: ".").last.flatMap({ Double($0) }) else { return false }
+                return stamp <= limit
+            }
+            if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
+        }
     }
 }

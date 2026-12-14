@@ -844,11 +844,9 @@ extension WorkHoursPanel {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [
             "wolf.liveShift.breakReminder",
             "wolf.liveShift.shiftEndingSoon",
-            "wolf.liveShift.clockOutReminder",
-            "wolf.shift.startReminder.60",
-            "wolf.shift.startReminder.45",
-            "wolf.shift.startReminder.15"
+            "wolf.liveShift.clockOutReminder"
         ])
+        WorkShiftStartReminders.cancelForCurrentShift()
     }
 
     func liveShiftProgress(now: Date) -> Double {
@@ -947,6 +945,7 @@ extension WorkHoursPanel {
 
     func liveClockIn() {
         let now = Date()
+        WorkShiftStartReminders.cancelForCurrentShift(now: now)
         let calendar = Calendar.current
         let selectedStartParts = calendar.dateComponents([.hour, .minute], from: startTime)
         var selectedStart = calendar.date(
