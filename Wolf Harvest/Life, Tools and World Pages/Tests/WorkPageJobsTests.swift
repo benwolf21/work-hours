@@ -25,6 +25,30 @@ final class WorkPageJobsTests: XCTestCase {
         WorkJobs.home = .standard
     }
 
+    #if SWIFT_PACKAGE
+    func testUnreadableArchiveIsNeverReplacedByANewShift() {
+        let original = Data("incomplete backup".utf8)
+        home.set(original, forKey: WorkJobs.entriesKey)
+        WorkJobs.saveAll([WorkHourEntry(date: Date(), hours: 1, minutes: 0)])
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+        XCTAssertNil(WorkJobs.loadLedger())
+        home.set("unexpected value", forKey: WorkJobs.entriesKey)
+        XCTAssertFalse(WorkJobs.saveAll([]))
+        XCTAssertEqual(home.string(forKey: WorkJobs.entriesKey), "unexpected value")
+    }
+
+    func testReloadBeforeSavingOverAnExternallyChangedLedger() throws {
+        let empty = try XCTUnwrap(WorkJobs.loadLedger())
+        XCTAssertTrue(empty.isEmpty)
+        home.set(oldShifts(), forKey: WorkJobs.entriesKey)
+        XCTAssertFalse(WorkJobs.saveAll([], replacing: empty))
+        let fresh = try XCTUnwrap(WorkJobs.loadLedger())
+        XCTAssertEqual(fresh.count, 2)
+        XCTAssertTrue(WorkJobs.saveAll([fresh[1]], replacing: fresh))
+        XCTAssertEqual(WorkJobs.loadLedger(), [fresh[1]])
+    }
+    #endif
+
     private func oldShifts() -> Data {
         Data(#"[{"id":"10DF2869-74C6-464B-83C4-CF882E9FDD54","date":792000000,"hours":5,"minutes":30,"note":"SHIFT_RANGE:11:30 AM – 5:30 PM"},{"id":"20DF2869-74C6-464B-83C4-CF882E9FDD54","date":792086400,"hours":6,"minutes":0}]"#.utf8)
     }

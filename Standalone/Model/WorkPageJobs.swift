@@ -109,13 +109,23 @@ enum WorkJobs {
 
     // MARK: Shifts
 
-    static func allEntries() -> [WorkHourEntry] {
-        home.data(forKey: entriesKey).flatMap { try? JSONDecoder().decode([WorkHourEntry].self, from: $0) } ?? []
+    /// A missing key is a new ledger. An unreadable value must stay intact.
+    static func loadLedger() -> [WorkHourEntry]? {
+        guard let value = home.object(forKey: entriesKey) else { return [] }
+        guard let data = value as? Data else { return nil }
+        return try? JSONDecoder().decode([WorkHourEntry].self, from: data)
     }
 
-    static func saveAll(_ entries: [WorkHourEntry]) {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
+    static func allEntries() -> [WorkHourEntry] {
+        loadLedger() ?? []
+    }
+
+    @discardableResult
+    static func saveAll(_ entries: [WorkHourEntry], replacing expected: [WorkHourEntry]? = nil) -> Bool {
+        guard let current = loadLedger(), expected == nil || expected == current,
+              let data = try? JSONEncoder().encode(entries) else { return false }
         home.set(data, forKey: entriesKey)
+        return true
     }
 
     static func entries(for id: String, in all: [WorkHourEntry]? = nil) -> [WorkHourEntry] {
