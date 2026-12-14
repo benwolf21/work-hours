@@ -27,7 +27,7 @@ swift run WorkHours
 
 Try a four-hour shift at $20 for Job 1 and a two-hour shift at $25 for Job 2. The ledger should show $130 before deductions. It stores shifts locally in a dedicated preferences suite. Updating a job’s rate recalculates all of its entries. This sample uses straight-time estimates only.
 
-The [standalone ledger](Standalone) shares the original job and shift models. Its two tests cover migration, persistence, job separation and gross pay. Codex assisted with packaging, the new Mac interface and validation. The screenshots and the features below describe the full Wolf Harvest edition. Schedule scanning, automatic clock-in, payroll OCR and the iPhone interface still depend on the parent app.
+The [standalone ledger](Standalone) shares the original job and shift models. The tests cover migration, persistence, job separation, gross pay and recovery. If saved shifts change outside the app or cannot be read, editing pauses so a new entry cannot replace those records. Reload after restoring a readable copy. Codex assisted with packaging, the new Mac interface and validation. The screenshots and the features below describe the full Wolf Harvest edition. Schedule scanning, automatic clock-in, payroll OCR and the iPhone interface still depend on the parent app.
 
 ---
 
