@@ -36,7 +36,8 @@ struct ShiftLedger: View {
     @State private var date = Date()
     @State private var hours = 4
     @State private var minutes = 0
-    @State private var rate = WorkJobs.defaults(for: WorkJobs.firstID).string(forKey: "workHourlyRateText") ?? ""
+    @State private var savedRate = WorkJobs.rateText(for: WorkJobs.firstID)
+    @State private var rate = WorkJobs.rateText(for: WorkJobs.firstID)
     @State private var pendingRemoval: WorkHourEntry?
     private var parsedRate: HourlyRate? { HourlyRate(rate) }
 
@@ -63,7 +64,8 @@ struct ShiftLedger: View {
                     switch WorkJobs.readLedger() {
                     case .success(let saved):
                         shifts = saved
-                        rate = WorkJobs.defaults(for: job).string(forKey: "workHourlyRateText") ?? ""
+                        savedRate = WorkJobs.rateText(for: job)
+                        rate = savedRate
                         pauseReason = nil
                     case .failure(let issue):
                         pauseReason = issue.message
@@ -82,8 +84,13 @@ struct ShiftLedger: View {
                 Text("All shifts at current rates, before taxes").foregroundStyle(.secondary)
             }
             Spacer()
-            Text(WorkJobs.grossPay(shifts), format: .currency(code: "USD"))
-                .font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(.mint)
+            if let total = WorkJobs.grossPay(shifts) {
+                Text(total, format: .currency(code: "USD"))
+                    .font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(.mint)
+            } else {
+                Label("Select the job marked “Check rate” to restore the total.",
+                      systemImage: "exclamationmark.triangle").frame(maxWidth: 240)
+            }
         }
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
@@ -91,11 +98,22 @@ struct ShiftLedger: View {
                     Picker("Job", selection: $job) {
                         ForEach(WorkJobs.ids, id: \.self) { id in Text(WorkJobs.name(of: id)).tag(id) }
                     }.onChange(of: job) { id in
-                        rate = WorkJobs.defaults(for: id).string(forKey: "workHourlyRateText") ?? ""
+                        savedRate = WorkJobs.rateText(for: id)
+                        rate = savedRate
                     }
                     Text("Hourly rate ($)")
                     TextField("0.00", text: $rate).frame(width: 100)
                         .accessibilityLabel("Hourly rate in US dollars")
+                    if HourlyRate(savedRate) == nil && shifts.contains(where: { ($0.jobID ?? WorkJobs.firstID) == job }) {
+                        Button("Save rate only") {
+                            guard let parsedRate else { return }
+                            if WorkJobs.repairRate(parsedRate, for: job, replacing: savedRate, shifts: shifts) {
+                                savedRate = parsedRate.storageText
+                            } else {
+                                pauseReason = "The saved data changed. Your rate was not saved."
+                            }
+                        }.disabled(parsedRate == nil)
+                    }
                 }
                 if let parsedRate {
                     let estimate = Double(hours * 60 + minutes) / 60 * parsedRate.dollars
@@ -113,14 +131,19 @@ struct ShiftLedger: View {
                     Spacer()
                     Button("Add shift") {
                         guard let parsedRate, hours + minutes > 0 else { return }
+                        guard WorkJobs.rateText(for: job) == savedRate else {
+                            pauseReason = "The saved rate changed. Your shift was not saved."
+                            return
+                        }
                         let entry = WorkHourEntry(date: date, hours: hours, minutes: minutes)
                         if save([WorkJobs.tagged(entry, for: job)] + shifts) {
                             WorkJobs.defaults(for: job).set(parsedRate.storageText, forKey: "workHourlyRateText")
+                            savedRate = parsedRate.storageText
                         }
                     }.buttonStyle(.borderedProminent)
                     .disabled(hours + minutes == 0 || parsedRate == nil)
                 }
-                Text("Adding a shift updates the rate for all shifts at this job. No overtime or deductions.")
+                Text("Saving a rate or adding a shift updates all shifts at this job. No overtime or deductions.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
@@ -131,8 +154,13 @@ struct ShiftLedger: View {
                 Text(WorkJobs.name(of: shift.jobID ?? WorkJobs.firstID))
                 Spacer()
                 Text("\(shift.hours) h \(shift.minutes) min")
-                Text(WorkJobs.grossPay([shift]), format: .currency(code: "USD")).monospacedDigit()
-                    .frame(width: 110, alignment: .trailing)
+                Group {
+                    if let pay = WorkJobs.grossPay([shift]) {
+                        Text(pay, format: .currency(code: "USD")).monospacedDigit()
+                    } else {
+                        Text("Check rate").bold()
+                    }
+                }.frame(width: 110, alignment: .trailing)
                 Button { pendingRemoval = shift } label: { Image(systemName: "trash") }
                     .buttonStyle(.borderless).accessibilityLabel("Remove shift")
             }.padding(.vertical, 5)
