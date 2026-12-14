@@ -18,8 +18,20 @@ struct WorkHoursApp: App {
 }
 
 struct ShiftLedger: View {
-    @State private var shifts = WorkJobs.allEntries()
-    @State private var needsReload = WorkJobs.loadLedger() == nil
+    @State private var shifts: [WorkHourEntry]
+    @State private var pauseReason: String?
+
+    init() {
+        switch WorkJobs.readLedger() {
+        case .success(let saved):
+            _shifts = State(initialValue: saved)
+            _pauseReason = State(initialValue: nil)
+        case .failure(let issue):
+            _shifts = State(initialValue: [])
+            _pauseReason = State(initialValue: issue.message)
+        }
+    }
+
     @State private var job = WorkJobs.firstID
     @State private var date = Date()
     @State private var hours = 4
@@ -30,7 +42,11 @@ struct ShiftLedger: View {
 
     private func save(_ updated: [WorkHourEntry]) -> Bool {
         guard WorkJobs.saveAll(updated, replacing: shifts) else {
-            needsReload = true
+            if case .failure(let issue) = WorkJobs.readLedger() {
+                pauseReason = issue.message
+            } else {
+                pauseReason = "The saved shifts changed. Your latest edit was not saved."
+            }
             return false
         }
         shifts = updated
@@ -39,14 +55,18 @@ struct ShiftLedger: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if needsReload {
-                Label("Saved shifts changed or could not be read. Editing is paused to protect your records.",
-                      systemImage: "exclamationmark.triangle")
+            if let reason = pauseReason {
+                Label(reason, systemImage: "exclamationmark.triangle")
+                Text("Editing is paused. Reload to check the saved shifts again. If the problem persists, keep the original and restore a known good copy before retrying.")
+                    .frame(maxWidth: 520, alignment: .leading)
                 Button("Reload saved shifts") {
-                    if let saved = WorkJobs.loadLedger() {
+                    switch WorkJobs.readLedger() {
+                    case .success(let saved):
                         shifts = saved
                         rate = WorkJobs.defaults(for: job).string(forKey: "workHourlyRateText") ?? ""
-                        needsReload = false
+                        pauseReason = nil
+                    case .failure(let issue):
+                        pauseReason = issue.message
                     }
                 }
             } else {
@@ -108,7 +128,11 @@ struct ShiftLedger: View {
             }.padding(.vertical, 5)
         }
         .alert(item: $pendingRemoval) { entry in
-            Alert(title: Text("Remove this shift?"), primaryButton: .destructive(Text("Remove")) {
+            let name = WorkJobs.name(of: entry.jobID ?? WorkJobs.firstID)
+            let day = entry.date.formatted(date: .abbreviated, time: .omitted)
+            return Alert(title: Text("Remove this shift?"),
+                         message: Text("\(name) · \(day) · \(entry.hours) h \(entry.minutes) min"),
+                         primaryButton: .destructive(Text("Remove")) {
                 _ = save(shifts.filter { $0.id != entry.id })
             }, secondaryButton: .cancel())
         }
