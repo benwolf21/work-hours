@@ -27,6 +27,10 @@ swift run WorkHours
 
 Try a four-hour shift at $20 for Job 1 and a two-hour shift at $25 for Job 2. The ledger should show $130 before deductions. It stores shifts locally in a dedicated preferences suite. Updating a job’s rate recalculates all of its entries. This sample uses straight-time estimates only.
 
+**If editing pauses** · Reload to check the saved shifts again. A duplicate identifier can make two rows respond to the same removal, even across jobs. An invalid duration can prevent a total from being calculated. The standalone app preserves the saved bytes and reports the problem. Two shifts with the same date and duration remain valid when their identifiers differ. If the warning persists, keep the original and check a known good copy before restoring it. Reload does not repair records.
+
+**Si la saisie est suspendue** · Cliquez sur « Reload saved shifts » pour relire les données. Deux services peuvent avoir la même date et la même durée, mais chacun doit avoir son propre identifiant. Si deux services partagent un identifiant ou si une durée est invalide, l’application conserve les données et signale le problème. Si le message persiste, gardez l’original et vérifiez votre copie de sauvegarde avant de la restaurer. Le rechargement ne répare pas les données.
+
 The [standalone ledger](Standalone) shares the original job and shift models. The tests cover migration, persistence, job separation, gross pay and recovery. If saved shifts change outside the app or cannot be read, editing pauses so a new entry cannot replace those records. Reload after restoring a readable copy. Codex assisted with packaging, the new Mac interface and validation. The screenshots and the features below describe the full Wolf Harvest edition. Schedule scanning, automatic clock-in, payroll OCR and the iPhone interface still depend on the parent app.
 
 ---

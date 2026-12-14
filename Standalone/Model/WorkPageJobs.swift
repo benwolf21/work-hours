@@ -109,11 +109,42 @@ enum WorkJobs {
 
     // MARK: Shifts
 
+    enum LedgerProblem: Error {
+        case unreadable, duplicateID, invalidDuration
+
+        var message: String {
+            switch self {
+            case .unreadable: return "The saved ledger could not be read."
+            case .duplicateID: return "Two shifts share an identifier. Removing one could remove both."
+            case .invalidDuration: return "A saved duration is negative or too large to total."
+            }
+        }
+    }
+
+    // Validate before either rendering totals or replacing a saved snapshot.
+    // Equal dates and durations are legitimate. Only the identifier must be unique.
+    private static func problem(in entries: [WorkHourEntry]) -> LedgerProblem? {
+        var seen = Set<UUID>()
+        for entry in entries {
+            guard seen.insert(entry.id).inserted else { return .duplicateID }
+            guard entry.hours >= 0, entry.minutes >= 0,
+                  entry.hours <= (Int.max - entry.minutes) / 60 else { return .invalidDuration }
+        }
+        return nil
+    }
+
     /// A missing key is a new ledger. An unreadable value must stay intact.
+    static func readLedger() -> Result<[WorkHourEntry], LedgerProblem> {
+        guard let value = home.object(forKey: entriesKey) else { return .success([]) }
+        guard let data = value as? Data,
+              let entries = try? JSONDecoder().decode([WorkHourEntry].self, from: data)
+        else { return .failure(.unreadable) }
+        if let issue = problem(in: entries) { return .failure(issue) }
+        return .success(entries)
+    }
+
     static func loadLedger() -> [WorkHourEntry]? {
-        guard let value = home.object(forKey: entriesKey) else { return [] }
-        guard let data = value as? Data else { return nil }
-        return try? JSONDecoder().decode([WorkHourEntry].self, from: data)
+        try? readLedger().get()
     }
 
     static func allEntries() -> [WorkHourEntry] {
@@ -122,7 +153,7 @@ enum WorkJobs {
 
     @discardableResult
     static func saveAll(_ entries: [WorkHourEntry], replacing expected: [WorkHourEntry]? = nil) -> Bool {
-        guard let current = loadLedger(), expected == nil || expected == current,
+        guard problem(in: entries) == nil, let current = loadLedger(), expected == nil || expected == current,
               let data = try? JSONEncoder().encode(entries) else { return false }
         home.set(data, forKey: entriesKey)
         return true

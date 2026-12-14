@@ -26,6 +26,61 @@ final class WorkPageJobsTests: XCTestCase {
     }
 
     #if SWIFT_PACKAGE
+    func testDuplicateIdentityCannotRemoveTwoShiftsAtOnce() throws {
+        let first = WorkHourEntry(date: Date(timeIntervalSince1970: 1), hours: 3, minutes: 20)
+        let second = WorkHourEntry(id: first.id, date: first.date, hours: 2, minutes: 30, jobID: "job2")
+        let original = try JSONEncoder().encode([first, second])
+        home.set(original, forKey: WorkJobs.entriesKey)
+        XCTAssertNil(WorkJobs.loadLedger())
+        XCTAssertFalse(WorkJobs.saveAll([], replacing: [first, second]))
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+    }
+
+    func testInvalidDurationsCannotEnterOrReplaceTheLedger() throws {
+        let original = oldShifts()
+        for (hours, minutes) in [(-1, 30), (2, -1), (Int.max, 0), (Int.max / 60, 59)] {
+            let bad = WorkHourEntry(date: Date(timeIntervalSince1970: 1), hours: hours, minutes: minutes)
+            home.set(original, forKey: WorkJobs.entriesKey)
+            XCTAssertFalse(WorkJobs.saveAll([bad]))
+            XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+            let damaged = try JSONEncoder().encode([bad])
+            home.set(damaged, forKey: WorkJobs.entriesKey)
+            XCTAssertNil(WorkJobs.loadLedger())
+            XCTAssertFalse(WorkJobs.saveAll([]))
+            XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), damaged)
+        }
+    }
+
+    func testSameDateAndDurationAreAllowedWithDistinctIDs() throws {
+        let date = Date(timeIntervalSince1970: 1)
+        let first = WorkHourEntry(date: date, hours: 4, minutes: 0)
+        let second = WorkHourEntry(date: date, hours: 4, minutes: 0)
+        XCTAssertTrue(WorkJobs.saveAll([first, second]))
+        XCTAssertFalse(WorkJobs.saveAll([first, first], replacing: [first, second]))
+        XCTAssertEqual(WorkJobs.loadLedger(), [first, second])
+        XCTAssertTrue(WorkJobs.saveAll([second], replacing: [first, second]))
+        XCTAssertEqual(WorkJobs.loadLedger(), [second])
+    }
+
+    func testReloadReportsTheSpecificIssueAndAcceptsARestoredCopy() throws {
+        let shift = WorkHourEntry(date: Date(timeIntervalSince1970: 1), hours: 1, minutes: 20)
+        var invalid = shift
+        invalid.minutes = -1
+        let encoder = JSONEncoder()
+        let cases: [(Data, WorkJobs.LedgerProblem)] = [
+            (Data("broken".utf8), .unreadable),
+            (try encoder.encode([shift, shift]), .duplicateID),
+            (try encoder.encode([invalid]), .invalidDuration)
+        ]
+        for (bytes, reason) in cases {
+            home.set(bytes, forKey: WorkJobs.entriesKey)
+            XCTAssertEqual(WorkJobs.readLedger(), .failure(reason))
+            XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), bytes)
+            home.set(try encoder.encode([shift]), forKey: WorkJobs.entriesKey)
+            XCTAssertEqual(WorkJobs.readLedger(), .success([shift]))
+        }
+    }
+
     func testUnreadableArchiveIsNeverReplacedByANewShift() {
         let original = Data("incomplete backup".utf8)
         home.set(original, forKey: WorkJobs.entriesKey)
