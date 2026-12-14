@@ -11,10 +11,23 @@
   <img alt="Swift" src="https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white">
   <img alt="iOS and macOS" src="https://img.shields.io/badge/iOS%20%2B%20macOS-one%20codebase-111?logo=apple&logoColor=white">
   <img alt="On-device" src="https://img.shields.io/badge/schedule%20reading-on%20device-30D158">
-  <img alt="Lines" src="https://img.shields.io/badge/Swift-14k%20lines-555">
+
 </p>
 
-> **Before you clone:** this repository is a code snapshot of the Work page of my Wolf Harvest app. It builds inside the full Wolf Harvest source tree, not on its own. See [Part of Wolf Harvest](#part-of-wolf-harvest).
+## Run the standalone Mac app
+
+[![Build and test](https://github.com/benwolf21/work-hours/actions/workflows/swift.yml/badge.svg)](https://github.com/benwolf21/work-hours/actions/workflows/swift.yml)
+
+On macOS 13 or later with Swift 5.9 or newer, run these commands from the repository root.
+
+```sh
+swift test
+swift run WorkHours
+```
+
+Try a four-hour shift at $20 for Job 1 and a two-hour shift at $25 for Job 2. The ledger should show $130 before deductions. It stores shifts locally in a dedicated preferences suite. Updating a job’s rate recalculates all of its entries. This sample uses straight-time estimates only.
+
+The [standalone ledger](Standalone) shares the original job and shift models. Its two tests cover migration, persistence, job separation and gross pay. Codex assisted with packaging, the new Mac interface and validation. The screenshots and the features below describe the full Wolf Harvest edition. Schedule scanning, automatic clock-in, payroll OCR and the iPhone interface still depend on the parent app.
 
 ---
 
@@ -129,12 +142,12 @@ flowchart LR
 | Insights and forecast | SwiftUI | `WorkInsightsSheet.swift`, `Features/Money/PaycheckPanel.swift` |
 | Shifts, jobs, CSV | Codable and `UserDefaults` | `WorkShiftStore.swift`, `WorkPageJobs.swift`, `WorkShiftCSVImporter.swift` |
 
-All paths are under `Wolf Harvest/Life, Tools and World Pages/Sources/`. About 14,000 lines of Swift in 31 files, plus tests for the jobs.
+Snapshot paths are under `Wolf Harvest/Life, Tools and World Pages/Sources/`. About 14,000 lines of Swift in 31 files, plus tests for the jobs.
 
 The main screen is one SwiftUI panel split into extensions (live shift, shift form, shift list, overview, paycheck, onboarding). The same code runs on the iPhone and on the Mac.
 
 ## Part of Wolf Harvest
 
-Work Hours is the Work page of **Wolf Harvest**, my own music app for macOS and its iPhone twin. I built it for myself, for the hours I work outside music. This repository is a code snapshot of that page: it builds inside the full Wolf Harvest source tree, not on its own.
+Work Hours is the Work page of **Wolf Harvest**, my own music app for macOS and its iPhone twin. I built it for myself, for the hours I work outside music. The full page is a source snapshot. The smaller Mac ledger builds independently. The shared WorkPageJobs.swift and WorkHourEntry.swift files live in Standalone/Model.
 
 The screenshots use made-up data: a coffee shop, a made-up schedule and made-up pay.

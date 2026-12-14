@@ -1,5 +1,9 @@
 import XCTest
+#if SWIFT_PACKAGE
+@testable import WorkHours
+#else
 @testable import WolfPhoneFeatures
+#endif
 
 final class WorkPageJobsTests: XCTestCase {
     private var home: UserDefaults!
@@ -79,6 +83,7 @@ final class WorkPageJobsTests: XCTestCase {
         XCTAssertEqual(WorkJobs.ids.count, 3)
     }
 
+    #if !SWIFT_PACKAGE
     @MainActor
     func testGreatSageAddsUpEveryJobAndNamesOne() {
         home.set(Data(), forKey: WorkJobs.entriesKey)
@@ -94,4 +99,5 @@ final class WorkPageJobsTests: XCTestCase {
         XCTAssertTrue((club["this week"] as? String ?? "").hasPrefix("4h 00m"), "\(club)")
         XCTAssertNotNil(LifePagesForGreatSage.workHours(job: "Nowhere")["problem"])
     }
+    #endif
 }
