@@ -45,9 +45,21 @@ enum WorkJobs {
 
     static func number(of id: String) -> Int { (ids.firstIndex(of: id) ?? ids.count) + 1 }
 
-    static func hourlyRate(of id: String) -> Double {
-        let text = defaults(for: id).string(forKey: "workHourlyRateText") ?? (isFirst(id) ? "" : "")
-        return Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
+    static func rateText(for id: String) -> String {
+        defaults(for: id).string(forKey: "workHourlyRateText") ?? ""
+    }
+
+    static func hourlyRate(of id: String) -> Double? {
+        HourlyRate(rateText(for: id))?.dollars
+    }
+
+    static func repairRate(_ rate: HourlyRate, for id: String, replacing previous: String,
+                           shifts: [WorkHourEntry]) -> Bool {
+        guard ids.contains(id), !entries(for: id, in: shifts).isEmpty,
+              HourlyRate(previous) == nil, rateText(for: id) == previous,
+              loadLedger() == shifts else { return false }
+        defaults(for: id).set(rate.storageText, forKey: "workHourlyRateText")
+        return true
     }
 
     static func job(named words: String) -> String? {
@@ -176,17 +188,17 @@ enum WorkJobs {
         return mine + others
     }
 
-    /// Pay before taxes, each shift at its own job's rate; job 1 uses `firstJobRate` when given.
-    static func grossPay(_ entries: [WorkHourEntry], firstJobRate: Double? = nil) -> Double {
+    /// Never present a partial total when a stored rate needs attention.
+    static func grossPay(_ entries: [WorkHourEntry]) -> Double? {
         var rates: [String: Double] = [:]
-        return entries.reduce(0) { total, entry in
+        var total = 0.0
+        for entry in entries {
             let id = entry.jobID ?? firstID
-            let rate: Double
-            if isFirst(id), let firstJobRate { rate = firstJobRate }
-            else if let known = rates[id] { rate = known }
-            else { rate = hourlyRate(of: id); rates[id] = rate }
-            return total + Double(entry.totalMinutes) / 60 * rate
+            guard let rate = rates[id] ?? hourlyRate(of: id) else { return nil }
+            rates[id] = rate
+            total += Double(entry.totalMinutes) / 60 * rate
         }
+        return total
     }
 
     static func backUpOnce() {

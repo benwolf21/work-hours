@@ -37,7 +37,15 @@ The standalone Mac ledger previews the new shift before you save it. Adding a sh
 | `1,000` or `1.000` | Add shift stays disabled. Enter `1000` for one thousand dollars. |
 | `0x20`, `1e3` or `1e308` | A correction hint appears and the rate cannot be saved. |
 
-The previous parser read `1,000` as one dollar. New entries accept positive dollar rates with up to two decimal places. Existing stored rates are left untouched until you add a shift. Run `swift test --filter StandaloneRate` to check parsing and the total after reading the stored rate.
+The previous parser read `1,000` as one dollar. New entries accept positive dollar rates with up to two decimal places. The same validation applies when reopening the ledger.
+
+### Why did the total disappear?
+
+If a saved hourly rate is missing or ambiguous, the affected shifts show **Check rate**. Other jobs still show their individual estimates. The combined total stays hidden until every job with shifts has a valid rate.
+
+Select the affected job, verify its hourly rate against your records and choose **Save rate only**. This updates the estimate for every shift at that job without adding a shift. If the saved rate or ledger changed in the meantime, reload and review the latest values first.
+
+Run `swift test --filter StandaloneRate` to reproduce the recovery in isolated test storage. The two-job example keeps four hours at $20 intact, replaces an ambiguous rate for two hours with $25.50 and verifies a $131 estimate. The test also compares the saved shift data byte for byte.
 
 **If editing pauses** · Reload to check the saved shifts again. A duplicate identifier can make two rows respond to the same removal, even across jobs. An invalid duration can prevent a total from being calculated. The standalone app preserves the saved bytes and reports the problem. Two shifts with the same date and duration remain valid when their identifiers differ. If the warning persists, keep the original and check a known good copy before restoring it. Reload does not repair records.
 
