@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>An hourly worker's best friend.</b><br>
-  Photograph the posted schedule, walk in the door, and always know what you have really earned.
+  Photograph the posted schedule, walk in the door, and always know what you have earned.
 </p>
 
 <p align="center">
@@ -14,13 +14,15 @@
   <img alt="Lines" src="https://img.shields.io/badge/Swift-14k%20lines-555">
 </p>
 
+> **Before you clone:** this repository is a code snapshot of the Work page of my Wolf Harvest app. It builds inside the full Wolf Harvest source tree, not on its own. See [Part of Wolf Harvest](#part-of-wolf-harvest).
+
 ---
 
 ## Why this exists
 
 If you work by the hour, the numbers that matter most are scattered everywhere. The schedule is a sheet of paper taped to a wall. Your hours live in a clock-in system you can't see. Your pay shows up two weeks later as a stub full of deductions, and the hourly rate on your offer letter is not what lands in your account.
 
-**Work Hours puts all of it in one place and keeps it honest.** It reads the schedule from a photo, starts your shift when you actually arrive, shows your pay growing to the cent while you work, and learns from your real pay stub what you take home. Most of it happens on its own, so you don't have to remember to do it.
+**Work Hours puts all of it in one place and keeps it honest.** It reads the schedule from a photo, starts your shift when you actually arrive, shows your pay growing to the cent while you work, and estimates your take-home pay from your last real pay stub. Most of it happens on its own, so you don't have to remember to do it.
 
 <br>
 
@@ -77,7 +79,7 @@ A Live Activity also counts down to your next shift, and a Maps travel estimate 
 
 ### 💵 Paycheck truth
 
-Photograph one pay stub and the app reads the gross, the taxes and the net, and learns **your real take-home rate**. From then on every number on screen is what you'll actually be paid.
+Photograph one pay stub and the app reads the gross, the taxes and the net, and learns **your take-home rate** (net pay divided by gross). From then on the take-home figures on screen are estimates based on that stub. Taxes and deductions can change from one paycheck to the next, so they are close, not exact. Before you add a stub, the app assumes 83.2%.
 
 - **Sticker hourly vs. real hourly.** $19.25 on paper might be $18.43 after taxes. Now you know.
 - **Next paycheck forecast.** The payday, the hours worked so far in the period, the hours still scheduled, and the net amount, before the money arrives.
