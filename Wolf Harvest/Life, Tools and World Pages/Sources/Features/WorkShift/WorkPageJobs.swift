@@ -1,0 +1,169 @@
+import Foundation
+
+/// The jobs on the Work page. Job 1 keeps the old settings and every shift without a job id; jobs 2 and 3 keep their settings in their own UserDefaults.
+enum WorkJobs {
+    static let firstID = "job1"
+    static let mostJobs = 3
+    static let listKey = "workJobIDs"
+    static let entriesKey = "workHourEntries"
+    static let firstJobDefaultName = "My Job"
+
+    static var home: UserDefaults = .standard
+    static var suitePrefix = "\(Bundle.main.bundleIdentifier ?? "WolfHarvest").work."
+    static var backupFolder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Wolf Harvest/Work backup", isDirectory: true)
+
+    static func isFirst(_ id: String?) -> Bool { (id ?? firstID) == firstID }
+
+    static func defaults(for id: String?) -> UserDefaults {
+        guard let id, id != firstID else { return home }
+        return UserDefaults(suiteName: suitePrefix + id) ?? home
+    }
+
+    static var ids: [String] {
+        let saved = home.stringArray(forKey: listKey) ?? []
+        let clean = saved.filter { !$0.isEmpty }
+        return clean.isEmpty ? [firstID] : Array(([firstID] + clean.filter { $0 != firstID }).prefix(mostJobs))
+    }
+
+    /// First run on this page: back up the old work data, then add job 2 next to job 1.
+    @discardableResult
+    static func setUpTwoJobsIfNeeded() -> [String] {
+        guard home.stringArray(forKey: listKey) == nil else { return ids }
+        backUpOnce()
+        let second = "job2"
+        seedNewJob(second, number: 2)
+        home.set([firstID, second], forKey: listKey)
+        return ids
+    }
+
+    static func name(of id: String) -> String {
+        let saved = defaults(for: id).string(forKey: "workEmployerName")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !saved.isEmpty { return saved }
+        return isFirst(id) ? firstJobDefaultName : "Job \(number(of: id))"
+    }
+
+    static func number(of id: String) -> Int { (ids.firstIndex(of: id) ?? ids.count) + 1 }
+
+    static func hourlyRate(of id: String) -> Double {
+        let text = defaults(for: id).string(forKey: "workHourlyRateText") ?? (isFirst(id) ? "" : "")
+        return Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
+    }
+
+    static func job(named words: String) -> String? {
+        let said = words.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty else { return nil }
+        if let exact = ids.first(where: { name(of: $0).lowercased() == said }) { return exact }
+        if let partial = ids.first(where: { name(of: $0).lowercased().contains(said) || said.contains(name(of: $0).lowercased()) }) { return partial }
+        let digits = said.filter(\.isNumber)
+        if let n = Int(digits), (1...ids.count).contains(n), said.contains("job") || said == digits { return ids[n - 1] }
+        return nil
+    }
+
+    @discardableResult
+    static func addJob() -> String? {
+        let current = setUpTwoJobsIfNeeded()
+        guard current.count < mostJobs else { return nil }
+        let next = (2...mostJobs + 5).map { "job\($0)" }.first { !current.contains($0) } ?? "job\(current.count + 1)"
+        seedNewJob(next, number: current.count + 1)
+        home.set(current + [next], forKey: listKey)
+        return next
+    }
+
+    /// Removes the job from the page only when it has no shifts left; returns how many shifts stop it.
+    @discardableResult
+    static func removeJob(_ id: String) -> Int {
+        guard !isFirst(id) else { return -1 }
+        let left = entries(for: id).count
+        guard left == 0 else { return left }
+        home.set(ids.filter { $0 != id }, forKey: listKey)
+        return 0
+    }
+
+    /// Moves a job's shifts to job 1 (nothing is deleted), so the job can then come off the page.
+    static func moveShiftsToFirstJob(from id: String) {
+        guard !isFirst(id) else { return }
+        saveAll(allEntries().map { entry in
+            var moved = entry
+            if moved.jobID == id { moved.jobID = nil }
+            return moved
+        })
+    }
+
+    static func seedNewJob(_ id: String, number: Int) {
+        let store = defaults(for: id)
+        guard store.object(forKey: "workEmployerName") == nil else { return }
+        store.set("Job \(number)", forKey: "workEmployerName")
+        store.set("", forKey: "workHourlyRateText")
+        store.set(home.string(forKey: "workEmployeeName") ?? "", forKey: "workEmployeeName")
+        for key in ["workLastStubHours", "workLastStubGrossWages", "workLastStubTips", "workLastStubNetPay", "workLastStubTaxesAndDeductions",
+                    "workLastStubPayPeriodStart", "workLastStubPayPeriodEnd", "workLastStubDepositDate", "workClockInTimestamp",
+                    "liveShiftEndTimestamp", "liveShiftBreakStartTimestamp", "liveShiftTotalBreakSeconds"] {
+            store.set(0.0, forKey: key)
+        }
+        store.set(0, forKey: "workPayrollImportedStubCount")
+        store.set(true, forKey: "hasCompletedWorkOnboarding")
+        store.set(true, forKey: "verifiedPaycheckBackfillV1")
+        store.set(Data(), forKey: "verifiedPaycheckRecordsV1")
+    }
+
+    // MARK: Shifts
+
+    static func allEntries() -> [WorkHourEntry] {
+        home.data(forKey: entriesKey).flatMap { try? JSONDecoder().decode([WorkHourEntry].self, from: $0) } ?? []
+    }
+
+    static func saveAll(_ entries: [WorkHourEntry]) {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        home.set(data, forKey: entriesKey)
+    }
+
+    static func entries(for id: String, in all: [WorkHourEntry]? = nil) -> [WorkHourEntry] {
+        (all ?? allEntries()).filter { ($0.jobID ?? firstID) == id }
+    }
+
+    static func tagged(_ entry: WorkHourEntry, for id: String) -> WorkHourEntry {
+        var copy = entry
+        copy.jobID = isFirst(id) ? nil : id
+        return copy
+    }
+
+    /// One job's new list of shifts put back among the other jobs' shifts, in the old order.
+    static func replacing(jobEntries: [WorkHourEntry], for id: String, in all: [WorkHourEntry]) -> [WorkHourEntry] {
+        let mine = jobEntries.map { tagged($0, for: id) }
+        let others = all.filter { ($0.jobID ?? firstID) != id }
+        return mine + others
+    }
+
+    /// Pay before taxes, each shift at its own job's rate; job 1 uses `firstJobRate` when given.
+    static func grossPay(_ entries: [WorkHourEntry], firstJobRate: Double? = nil) -> Double {
+        var rates: [String: Double] = [:]
+        return entries.reduce(0) { total, entry in
+            let id = entry.jobID ?? firstID
+            let rate: Double
+            if isFirst(id), let firstJobRate { rate = firstJobRate }
+            else if let known = rates[id] { rate = known }
+            else { rate = hourlyRate(of: id); rates[id] = rate }
+            return total + Double(entry.totalMinutes) / 60 * rate
+        }
+    }
+
+    static func backUpOnce() {
+        let fm = FileManager.default
+        let marker = backupFolder.appendingPathComponent("work data before jobs (\(Bundle.main.bundleIdentifier ?? "app")).json")
+        guard !fm.fileExists(atPath: marker.path) else { return }
+        try? fm.createDirectory(at: backupFolder, withIntermediateDirectories: true)
+        var keep: [String: Any] = [:]
+        for (key, value) in home.dictionaryRepresentation() {
+            let lower = key.lowercased()
+            guard lower.hasPrefix("work") || lower.hasPrefix("liveshift") || lower.hasPrefix("paycheck") || lower.hasPrefix("verifiedpaycheck")
+                    || lower == "hascompletedworkonboarding" else { continue }
+            if let data = value as? Data { keep[key] = String(data: data, encoding: .utf8) ?? data.base64EncodedString() }
+            else if JSONSerialization.isValidJSONObject([value]) { keep[key] = value }
+            else { keep[key] = "\(value)" }
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: keep, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: marker, options: .atomic)
+        }
+    }
+}
