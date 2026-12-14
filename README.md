@@ -27,6 +27,18 @@ swift run WorkHours
 
 Try a four-hour shift at $20 for Job 1 and a two-hour shift at $25 for Job 2. The ledger should show $130 before deductions. It stores shifts locally in a dedicated preferences suite. Updating a job’s rate recalculates all of its entries. This sample uses straight-time estimates only.
 
+### Check a rate before adding a shift
+
+The standalone Mac ledger previews the new shift before you save it. Adding a shift changes the rate for every shift at the selected job, so the difference between a decimal and a thousands separator matters.
+
+| Enter for a four-hour shift | Expected result |
+| --- | --- |
+| `20.50` or `20,50` | $82.00 before taxes |
+| `1,000` or `1.000` | Add shift stays disabled. Enter `1000` for one thousand dollars. |
+| `0x20`, `1e3` or `1e308` | A correction hint appears and the rate cannot be saved. |
+
+The previous parser read `1,000` as one dollar. New entries accept positive dollar rates with up to two decimal places. Existing stored rates are left untouched until you add a shift. Run `swift test --filter StandaloneRate` to check parsing and the total after reading the stored rate.
+
 **If editing pauses** · Reload to check the saved shifts again. A duplicate identifier can make two rows respond to the same removal, even across jobs. An invalid duration can prevent a total from being calculated. The standalone app preserves the saved bytes and reports the problem. Two shifts with the same date and duration remain valid when their identifiers differ. If the warning persists, keep the original and check a known good copy before restoring it. Reload does not repair records.
 
 **Si la saisie est suspendue** · Cliquez sur « Reload saved shifts » pour relire les données. Deux services peuvent avoir la même date et la même durée, mais chacun doit avoir son propre identifiant. Si deux services partagent un identifiant ou si une durée est invalide, l’application conserve les données et signale le problème. Si le message persiste, gardez l’original et vérifiez votre copie de sauvegarde avant de la restaurer. Le rechargement ne répare pas les données.

@@ -38,7 +38,7 @@ struct ShiftLedger: View {
     @State private var minutes = 0
     @State private var rate = WorkJobs.defaults(for: WorkJobs.firstID).string(forKey: "workHourlyRateText") ?? ""
     @State private var pendingRemoval: WorkHourEntry?
-    private var amount: Double? { Double(rate.replacingOccurrences(of: ",", with: ".")) }
+    private var parsedRate: HourlyRate? { HourlyRate(rate) }
 
     private func save(_ updated: [WorkHourEntry]) -> Bool {
         guard WorkJobs.saveAll(updated, replacing: shifts) else {
@@ -94,7 +94,17 @@ struct ShiftLedger: View {
                         rate = WorkJobs.defaults(for: id).string(forKey: "workHourlyRateText") ?? ""
                     }
                     Text("Hourly rate ($)")
-                    TextField("0.00", text: $rate).frame(width: 84)
+                    TextField("0.00", text: $rate).frame(width: 100)
+                        .accessibilityLabel("Hourly rate in US dollars")
+                }
+                if let parsedRate {
+                    let estimate = Double(hours * 60 + minutes) / 60 * parsedRate.dollars
+                    Text("This shift before taxes: \(estimate, format: .currency(code: "USD"))")
+                        .font(.caption).monospacedDigit()
+                } else if !rate.isEmpty {
+                    Label("Use a positive rate such as 20.50 or 20,50. Enter 1000 without a thousands separator.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.caption)
                 }
                 HStack {
                     DatePicker("Shift", selection: $date, displayedComponents: .date)
@@ -102,13 +112,13 @@ struct ShiftLedger: View {
                     Stepper("\(minutes) min", value: $minutes, in: 0...59)
                     Spacer()
                     Button("Add shift") {
-                        guard let amount, amount > 0, amount.isFinite else { return }
+                        guard let parsedRate, hours + minutes > 0 else { return }
                         let entry = WorkHourEntry(date: date, hours: hours, minutes: minutes)
                         if save([WorkJobs.tagged(entry, for: job)] + shifts) {
-                            WorkJobs.defaults(for: job).set(rate, forKey: "workHourlyRateText")
+                            WorkJobs.defaults(for: job).set(parsedRate.storageText, forKey: "workHourlyRateText")
                         }
                     }.buttonStyle(.borderedProminent)
-                    .disabled(hours + minutes == 0 || (amount ?? 0) <= 0 || amount?.isFinite != true)
+                    .disabled(hours + minutes == 0 || parsedRate == nil)
                 }
                 Text("Adding a shift updates the rate for all shifts at this job. No overtime or deductions.")
                     .font(.caption).foregroundStyle(.secondary)
