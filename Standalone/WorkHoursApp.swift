@@ -55,7 +55,7 @@ struct ShiftLedger: View {
     @State private var date = Date()
     @State private var hours = 4
     @State private var minutes = 0
-    @State private var savedRate = WorkJobs.rateText(for: WorkJobs.firstID)
+    @State private var savedRate = WorkJobs.savedRate(for: WorkJobs.firstID)
     @State private var rate = WorkJobs.rateText(for: WorkJobs.firstID)
     @State private var pendingRemoval: WorkHourEntry?
     private var parsedRate: HourlyRate? { HourlyRate(rate) }
@@ -104,8 +104,8 @@ struct ShiftLedger: View {
                     case .success(let saved):
                         shifts = saved
                         if !WorkJobs.ids.contains(job) { job = WorkJobs.firstID }
-                        savedRate = WorkJobs.rateText(for: job)
-                        rate = savedRate
+                        savedRate = WorkJobs.savedRate(for: job)
+                        rate = savedRate.displayText
                         pauseReason = nil
                     case .failure(let issue):
                         pauseReason = issue.message
@@ -138,17 +138,17 @@ struct ShiftLedger: View {
                     Picker("Job", selection: $job) {
                         ForEach(WorkJobs.ids, id: \.self) { id in Text(WorkJobs.name(of: id)).tag(id) }
                     }.onChange(of: job) { id in
-                        savedRate = WorkJobs.rateText(for: id)
-                        rate = savedRate
+                        savedRate = WorkJobs.savedRate(for: id)
+                        rate = savedRate.displayText
                     }
                     Text("Hourly rate ($)")
                     TextField("0.00", text: $rate).frame(width: 100)
                         .accessibilityLabel("Hourly rate in US dollars")
-                    if HourlyRate(savedRate) == nil && shifts.contains(where: { ($0.jobID ?? WorkJobs.firstID) == job }) {
+                    if HourlyRate(savedRate.displayText) == nil && shifts.contains(where: { ($0.jobID ?? WorkJobs.firstID) == job }) {
                         Button("Save rate only") {
                             guard let parsedRate else { return }
                             if WorkJobs.repairRate(parsedRate, for: job, replacing: savedRate, shifts: shifts) {
-                                savedRate = parsedRate.storageText
+                                savedRate = .text(parsedRate.storageText)
                             } else {
                                 pauseReason = "The saved data changed. Your rate was not saved."
                             }
@@ -175,14 +175,14 @@ struct ShiftLedger: View {
                             pauseReason = "The selected job is no longer available. Your shift was not saved."
                             return
                         }
-                        guard WorkJobs.rateText(for: job) == savedRate else {
+                        guard WorkJobs.rateUnchanged(for: job, since: savedRate) else {
                             pauseReason = "The saved rate changed. Your shift was not saved."
                             return
                         }
                         let entry = WorkHourEntry(date: date, hours: hours, minutes: minutes)
                         if save([WorkJobs.tagged(entry, for: job)] + shifts) {
                             WorkJobs.defaults(for: job).set(parsedRate.storageText, forKey: "workHourlyRateText")
-                            savedRate = parsedRate.storageText
+                            savedRate = .text(parsedRate.storageText)
                         }
                     }.buttonStyle(.borderedProminent)
                     .disabled(hours + minutes == 0 || parsedRate == nil)
