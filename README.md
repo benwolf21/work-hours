@@ -2,11 +2,17 @@
 
 [![Build and test](https://github.com/benwolf21/work-hours/actions/workflows/swift.yml/badge.svg)](https://github.com/benwolf21/work-hours/actions/workflows/swift.yml)
 
-Two jobs, two saved shifts and one ambiguous rate. Should the ledger show a total? Work Hours keeps each shift visible and withholds the estimate until you confirm the missing rate.
+A worker logs six hours across two jobs. Only four hours have a clear pay rate. Showing $80 as the total would leave two hours unpaid on paper. Work Hours keeps both shifts visible and waits for a confirmed rate before showing the total.
 
 ## Try the recovery in one minute
 
-On macOS 13 or later with Swift 5.9 or newer, run from the repository root.
+**[Try it in your browser](https://benwolf21.github.io/shifts/)** · [Essayer en français](https://benwolf21.github.io/shifts/#fr)
+
+In this practice example, enter the manager’s confirmed rate of `25.50` and check that the total becomes $131. You should still see exactly two shifts. Try `25.49` to see why the example asks you to check again.
+
+### Repeat the check on a Mac
+
+The browser exercise checks your answer against the fictional manager’s rate. The Mac app accepts other valid rates, so you need to verify the amount yourself. On macOS 13 or later with Swift 5.9 or newer, run from the repository root.
 
 ```sh
 swift run WorkHours --demo
