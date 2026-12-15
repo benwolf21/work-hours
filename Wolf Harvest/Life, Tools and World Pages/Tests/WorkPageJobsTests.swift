@@ -26,6 +26,39 @@ final class WorkPageJobsTests: XCTestCase {
     }
 
     #if SWIFT_PACKAGE
+    func testPracticeLedgerCanRepairAndRestartWithoutTouchingSavedJobs() throws {
+        home.set("17", forKey: "workHourlyRateText")
+        let other = WorkJobs.defaults(for: "job2")
+        other.set("19", forKey: "workHourlyRateText")
+        let original = Data("existing ledger".utf8)
+        home.set(original, forKey: WorkJobs.entriesKey)
+
+        PracticeDefaults.start()
+        let practice = try XCTUnwrap(WorkJobs.home as? PracticeDefaults)
+        let shifts = try WorkJobs.readLedger().get()
+        XCTAssertEqual(shifts.count, 2)
+        XCTAssertNil(WorkJobs.grossPay(shifts))
+        let bytes = try XCTUnwrap(practice.data(forKey: WorkJobs.entriesKey))
+        let rate = try XCTUnwrap(HourlyRate("25,50"))
+        XCTAssertTrue(WorkJobs.repairRate(rate, for: WorkJobs.firstID,
+                                         replacing: "1,000", shifts: shifts))
+        XCTAssertEqual(WorkJobs.grossPay(shifts), 131)
+        XCTAssertEqual(WorkJobs.hourlyRate(of: "job2"), 20)
+        XCTAssertTrue(practice.matchesGoal(shifts))
+        XCTAssertFalse(practice.matchesGoal([]))
+        XCTAssertEqual(practice.data(forKey: WorkJobs.entriesKey), bytes)
+        XCTAssertTrue(WorkJobs.saveAll([], replacing: shifts))
+        WorkJobs.defaults(for: "job2").set("88", forKey: "workHourlyRateText")
+
+        PracticeDefaults.start()
+        XCTAssertEqual(try WorkJobs.readLedger().get().count, 2)
+        XCTAssertEqual(WorkJobs.rateText(for: WorkJobs.firstID), "1,000")
+        XCTAssertEqual(WorkJobs.hourlyRate(of: "job2"), 20)
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+        XCTAssertEqual(home.string(forKey: "workHourlyRateText"), "17")
+        XCTAssertEqual(other.string(forKey: "workHourlyRateText"), "19")
+    }
+
     func testStandaloneRateAcceptsBothDecimalSeparatorsAndSurvivesReload() throws {
         let shift = WorkHourEntry(date: Date(), hours: 4, minutes: 0)
         for (text, expected) in [("20.50", 20.5), (" 20,50 ", 20.5), ("20,5", 20.5),
