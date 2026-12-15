@@ -20,16 +20,25 @@ enum WorkJobs {
         return UserDefaults(suiteName: suitePrefix + id) ?? home
     }
 
-    static var ids: [String] {
-        let saved = home.stringArray(forKey: listKey) ?? []
-        let clean = saved.filter { !$0.isEmpty }
-        return clean.isEmpty ? [firstID] : Array(([firstID] + clean.filter { $0 != firstID }).prefix(mostJobs))
+    // Only a missing key denotes a legacy installation. A saved list must fit
+    // the picker without guessing, trimming, truncating or merging identifiers.
+    private static var validatedIDs: [String]? {
+        guard let value = home.object(forKey: listKey) else { return [firstID] }
+        guard let saved = value as? [String], saved.count <= mostJobs,
+              Set(saved).count == saved.count,
+              saved.allSatisfy({ !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+        else { return nil }
+        let jobs = [firstID] + saved.filter { $0 != firstID }
+        return jobs.count <= mostJobs ? jobs : nil
     }
+
+    static var ids: [String] { validatedIDs ?? [] }
 
     /// First run on this page: back up the old work data, then add job 2 next to job 1.
     @discardableResult
     static func setUpTwoJobsIfNeeded() -> [String] {
-        guard home.stringArray(forKey: listKey) == nil else { return ids }
+        // A partial restore can contain shifts for a job whose settings are missing.
+        guard home.object(forKey: listKey) == nil, loadLedger() != nil else { return ids }
         backUpOnce()
         let second = "job2"
         seedNewJob(second, number: 2)
@@ -74,6 +83,7 @@ enum WorkJobs {
 
     @discardableResult
     static func addJob() -> String? {
+        guard loadLedger() != nil else { return nil }
         let current = setUpTwoJobsIfNeeded()
         guard current.count < mostJobs else { return nil }
         let next = (2...mostJobs + 5).map { "job\($0)" }.first { !current.contains($0) } ?? "job\(current.count + 1)"
@@ -122,10 +132,11 @@ enum WorkJobs {
     // MARK: Shifts
 
     enum LedgerProblem: Error {
-        case unreadable, duplicateID, invalidDuration, missingJob
+        case unreadable, duplicateID, invalidDuration, missingJob, invalidJobList
 
         var message: String {
             switch self {
+            case .invalidJobList: return "The saved job list is invalid. Check the job identifiers in your backup before reloading."
             case .missingJob: return "A saved shift refers to a missing job. Check that the job list and shifts came from the same backup."
             case .unreadable: return "The saved ledger could not be read."
             case .duplicateID: return "Two shifts share an identifier. Removing one could remove both."
@@ -136,8 +147,7 @@ enum WorkJobs {
 
     // Validate before either rendering totals or replacing a saved snapshot.
     // Equal dates and durations are legitimate. Only the identifier must be unique.
-    private static func problem(in entries: [WorkHourEntry]) -> LedgerProblem? {
-        let jobs = ids
+    private static func problem(in entries: [WorkHourEntry], jobs: [String]) -> LedgerProblem? {
         var seen = Set<UUID>()
         for entry in entries {
             guard jobs.contains(entry.jobID ?? firstID) else { return .missingJob }
@@ -150,11 +160,12 @@ enum WorkJobs {
 
     /// A missing key is a new ledger. An unreadable value must stay intact.
     static func readLedger() -> Result<[WorkHourEntry], LedgerProblem> {
+        guard let jobs = validatedIDs else { return .failure(.invalidJobList) }
         guard let value = home.object(forKey: entriesKey) else { return .success([]) }
         guard let data = value as? Data,
               let entries = try? JSONDecoder().decode([WorkHourEntry].self, from: data)
         else { return .failure(.unreadable) }
-        if let issue = problem(in: entries) { return .failure(issue) }
+        if let issue = problem(in: entries, jobs: jobs) { return .failure(issue) }
         return .success(entries)
     }
 
@@ -168,7 +179,8 @@ enum WorkJobs {
 
     @discardableResult
     static func saveAll(_ entries: [WorkHourEntry], replacing expected: [WorkHourEntry]? = nil) -> Bool {
-        guard problem(in: entries) == nil, let current = loadLedger(), expected == nil || expected == current,
+        guard let jobs = validatedIDs, problem(in: entries, jobs: jobs) == nil,
+              let current = loadLedger(), expected == nil || expected == current,
               let data = try? JSONEncoder().encode(entries) else { return false }
         home.set(data, forKey: entriesKey)
         return true
@@ -193,7 +205,7 @@ enum WorkJobs {
 
     /// Never present a partial total when a stored rate needs attention.
     static func grossPay(_ entries: [WorkHourEntry]) -> Double? {
-        let jobs = ids
+        guard let jobs = validatedIDs else { return nil }
         var rates: [String: Double] = [:]
         var total = 0.0
         for entry in entries {

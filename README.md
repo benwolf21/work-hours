@@ -51,6 +51,8 @@ Run `swift test --filter StandaloneRate` to reproduce the recovery in isolated t
 
 Run `swift test --filter JobReference` to simulate the mismatch in temporary test storage. Restoring the matching job list brings back the $50 estimate without rewriting the shift.
 
+**If the saved job list is invalid** · Keep the original settings and shift records together. A repeated or blank job identifier can make the picker ambiguous. If the job list is missing and shifts refer to a second job, the app pauses instead of creating a replacement job. Restore a matching copy of the settings, select **Reload saved shifts**, then check each job’s name, hours and rate. Run `swift test --filter JobDirectory` to reproduce these cases in isolated storage.
+
 **If editing pauses** · Reload to check the saved shifts again. A duplicate identifier can make two rows respond to the same removal, even across jobs. An invalid duration can prevent a total from being calculated. The standalone app preserves the saved bytes and reports the problem. Two shifts with the same date and duration remain valid when their identifiers differ. If the warning persists, keep the original and check a known good copy before restoring it. Reload does not repair records.
 
 **Si la saisie est suspendue** · Cliquez sur « Reload saved shifts » pour relire les données. Deux services peuvent avoir la même date et la même durée, mais chacun doit avoir son propre identifiant. Si deux services partagent un identifiant ou si une durée est invalide, l’application conserve les données et signale le problème. Si le message persiste, gardez l’original et vérifiez votre copie de sauvegarde avant de la restaurer. Le rechargement ne répare pas les données.

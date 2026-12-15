@@ -94,6 +94,56 @@ final class WorkPageJobsTests: XCTestCase {
         XCTAssertEqual(WorkJobs.rateText(for: "job1"), "1,000")
     }
 
+    func testJobDirectoryWrongTypeSurvivesLaunchAndReload() throws {
+        let records = oldShifts()
+        home.set(records, forKey: WorkJobs.entriesKey)
+        home.set("job1,job2", forKey: WorkJobs.listKey)
+        WorkJobs.setUpTwoJobsIfNeeded()
+        XCTAssertEqual(home.string(forKey: WorkJobs.listKey), "job1,job2")
+        XCTAssertEqual(WorkJobs.readLedger(), .failure(.invalidJobList))
+        XCTAssertNil(WorkJobs.addJob())
+        XCTAssertEqual(WorkJobs.removeJob("job2"), -1)
+        XCTAssertFalse(WorkJobs.saveAll([]))
+        XCTAssertEqual(home.string(forKey: WorkJobs.listKey), "job1,job2")
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), records)
+
+        home.set(["job1", "job2"], forKey: WorkJobs.listKey)
+        XCTAssertEqual(try WorkJobs.readLedger().get().count, 2)
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), records)
+    }
+
+    func testJobDirectoryDoesNotSilentlyDropOrDuplicateChoices() {
+        for ids in [["job1", "job2", "job2"], ["job1", "job1"], ["job1", ""],
+                    ["job1", " job2"], ["job1", "job2", "job3", "job4"]] {
+            home.set(ids, forKey: WorkJobs.listKey)
+            XCTAssertEqual(WorkJobs.readLedger(), .failure(.invalidJobList), "Even an empty ledger needs an unambiguous job list")
+            XCTAssertNil(WorkJobs.grossPay([]))
+            XCTAssertFalse(WorkJobs.saveAll([]))
+            XCTAssertNil(home.object(forKey: WorkJobs.entriesKey))
+            XCTAssertEqual(home.stringArray(forKey: WorkJobs.listKey), ids)
+        }
+    }
+
+    func testJobDirectoryAllowsImplicitFirstJobWithoutRewritingSettings() {
+        let saved = ["job2", "job3"]
+        home.set(saved, forKey: WorkJobs.listKey)
+        XCTAssertEqual(WorkJobs.setUpTwoJobsIfNeeded(), ["job1", "job2", "job3"])
+        XCTAssertEqual(WorkJobs.readLedger(), .success([]))
+        XCTAssertEqual(home.stringArray(forKey: WorkJobs.listKey), saved)
+    }
+
+    func testJobDirectoryMissingFromMultiJobRestoreDoesNotInventJobTwo() throws {
+        let shift = WorkHourEntry(date: Date(), hours: 2, minutes: 15, jobID: "job2")
+        let bytes = try JSONEncoder().encode([shift])
+        home.set(bytes, forKey: WorkJobs.entriesKey)
+        WorkJobs.setUpTwoJobsIfNeeded()
+        XCTAssertNil(home.object(forKey: WorkJobs.listKey))
+        XCTAssertNil(WorkJobs.defaults(for: "job2").object(forKey: "workEmployerName"))
+        XCTAssertEqual(WorkJobs.readLedger(), .failure(.missingJob))
+        XCTAssertNil(WorkJobs.addJob())
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), bytes)
+    }
+
     func testJobReferenceMissingAfterPartialRestore() throws {
         WorkJobs.setUpTwoJobsIfNeeded()
         WorkJobs.defaults(for: "job2").set("25", forKey: "workHourlyRateText")
