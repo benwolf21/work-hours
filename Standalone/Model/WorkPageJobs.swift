@@ -82,11 +82,11 @@ enum WorkJobs {
         return next
     }
 
-    /// Removes the job from the page only when it has no shifts left; returns how many shifts stop it.
+    /// Removes the job from the page only when it has no shifts left; returns the blocking count or -1 if removal is unavailable.
     @discardableResult
     static func removeJob(_ id: String) -> Int {
-        guard !isFirst(id) else { return -1 }
-        let left = entries(for: id).count
+        guard !isFirst(id), let shifts = loadLedger() else { return -1 }
+        let left = entries(for: id, in: shifts).count
         guard left == 0 else { return left }
         home.set(ids.filter { $0 != id }, forKey: listKey)
         return 0
@@ -122,10 +122,11 @@ enum WorkJobs {
     // MARK: Shifts
 
     enum LedgerProblem: Error {
-        case unreadable, duplicateID, invalidDuration
+        case unreadable, duplicateID, invalidDuration, missingJob
 
         var message: String {
             switch self {
+            case .missingJob: return "A saved shift refers to a missing job. Check that the job list and shifts came from the same backup."
             case .unreadable: return "The saved ledger could not be read."
             case .duplicateID: return "Two shifts share an identifier. Removing one could remove both."
             case .invalidDuration: return "A saved duration is negative or too large to total."
@@ -136,8 +137,10 @@ enum WorkJobs {
     // Validate before either rendering totals or replacing a saved snapshot.
     // Equal dates and durations are legitimate. Only the identifier must be unique.
     private static func problem(in entries: [WorkHourEntry]) -> LedgerProblem? {
+        let jobs = ids
         var seen = Set<UUID>()
         for entry in entries {
+            guard jobs.contains(entry.jobID ?? firstID) else { return .missingJob }
             guard seen.insert(entry.id).inserted else { return .duplicateID }
             guard entry.hours >= 0, entry.minutes >= 0,
                   entry.hours <= (Int.max - entry.minutes) / 60 else { return .invalidDuration }
@@ -190,11 +193,12 @@ enum WorkJobs {
 
     /// Never present a partial total when a stored rate needs attention.
     static func grossPay(_ entries: [WorkHourEntry]) -> Double? {
+        let jobs = ids
         var rates: [String: Double] = [:]
         var total = 0.0
         for entry in entries {
             let id = entry.jobID ?? firstID
-            guard let rate = rates[id] ?? hourlyRate(of: id) else { return nil }
+            guard jobs.contains(id), let rate = rates[id] ?? hourlyRate(of: id) else { return nil }
             rates[id] = rate
             total += Double(entry.totalMinutes) / 60 * rate
         }

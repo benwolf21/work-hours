@@ -94,7 +94,48 @@ final class WorkPageJobsTests: XCTestCase {
         XCTAssertEqual(WorkJobs.rateText(for: "job1"), "1,000")
     }
 
+    func testJobReferenceMissingAfterPartialRestore() throws {
+        WorkJobs.setUpTwoJobsIfNeeded()
+        WorkJobs.defaults(for: "job2").set("25", forKey: "workHourlyRateText")
+        let shift = WorkHourEntry(date: Date(timeIntervalSince1970: 1), hours: 2, minutes: 0, jobID: "job2")
+        XCTAssertTrue(WorkJobs.saveAll([shift]))
+        let original = try XCTUnwrap(home.data(forKey: WorkJobs.entriesKey))
+
+        // Restore only the job list from an earlier snapshot. Job 2 still has a cached rate.
+        home.set(["job1"], forKey: WorkJobs.listKey)
+        XCTAssertEqual(WorkJobs.readLedger(), .failure(.missingJob))
+        XCTAssertNil(WorkJobs.grossPay([shift]))
+        XCTAssertFalse(WorkJobs.saveAll([], replacing: [shift]))
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+
+        home.set(["job1", "job2"], forKey: WorkJobs.listKey)
+        XCTAssertEqual(WorkJobs.loadLedger(), [shift])
+        XCTAssertEqual(WorkJobs.grossPay([shift]), 50)
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+    }
+
+    func testJobReferenceMustExistBeforeSaving() throws {
+        WorkJobs.setUpTwoJobsIfNeeded()
+        let legacy = WorkHourEntry(date: Date(), hours: 1, minutes: 0)
+        XCTAssertTrue(WorkJobs.saveAll([legacy]))
+        let original = try XCTUnwrap(home.data(forKey: WorkJobs.entriesKey))
+        for id in ["", " ", "job3", "job2 "] {
+            let invalid = WorkJobs.tagged(legacy, for: id)
+            XCTAssertFalse(WorkJobs.saveAll([invalid]))
+            XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+        }
+        XCTAssertEqual(WorkJobs.loadLedger(), [legacy])
+    }
+
+    func testJobReferenceCannotBeRemovedWhenShiftsAreUnreadable() {
+        let jobs = WorkJobs.setUpTwoJobsIfNeeded()
+        home.set(Data([0xff]), forKey: WorkJobs.entriesKey)
+        XCTAssertEqual(WorkJobs.removeJob("job2"), -1)
+        XCTAssertEqual(WorkJobs.ids, jobs)
+    }
+
     func testDuplicateIdentityCannotRemoveTwoShiftsAtOnce() throws {
+        WorkJobs.setUpTwoJobsIfNeeded()
         let first = WorkHourEntry(date: Date(timeIntervalSince1970: 1), hours: 3, minutes: 20)
         let second = WorkHourEntry(id: first.id, date: first.date, hours: 2, minutes: 30, jobID: "job2")
         let original = try JSONEncoder().encode([first, second])
