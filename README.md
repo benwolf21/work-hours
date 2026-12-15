@@ -50,6 +50,10 @@ The previous parser read `1,000` as one dollar. New entries accept positive doll
 
 ### Why did the total disappear?
 
+A damaged preferences value can look like a valid rate. For example, the system can return a saved Boolean `true` as the text `1`. A four-hour shift then appears to earn $4. The ledger now requires a text rate. When the type is wrong, confirm the rate with the employer before using **Save rate only**. If the saved value changes during recovery, reload and review it again.
+
+Run `swift test --filter StandaloneRateRejectsCoerced` to check the Boolean and numeric cases in temporary settings. The unaffected job keeps its estimate throughout.
+
 If a saved hourly rate is missing or ambiguous, the affected shifts show **Check rate**. Other jobs still show their individual estimates. The combined total stays hidden until every job with shifts has a valid rate.
 
 Select the affected job, verify its hourly rate against your records and choose **Save rate only**. This updates the estimate for every shift at that job without adding a shift. If the saved rate or ledger changed in the meantime, reload and review the latest values first.

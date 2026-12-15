@@ -41,7 +41,7 @@ final class WorkPageJobsTests: XCTestCase {
         let bytes = try XCTUnwrap(practice.data(forKey: WorkJobs.entriesKey))
         let rate = try XCTUnwrap(HourlyRate("25,50"))
         XCTAssertTrue(WorkJobs.repairRate(rate, for: WorkJobs.firstID,
-                                         replacing: "1,000", shifts: shifts))
+                                         replacing: .text("1,000"), shifts: shifts))
         XCTAssertEqual(WorkJobs.grossPay(shifts), 131)
         XCTAssertEqual(WorkJobs.hourlyRate(of: "job2"), 20)
         XCTAssertTrue(practice.matchesGoal(shifts))
@@ -96,6 +96,47 @@ final class WorkPageJobsTests: XCTestCase {
         XCTAssertNil(WorkJobs.grossPay([second]))
     }
 
+    func testStandaloneRateRejectsCoercedNumbersAndBooleans() throws {
+        WorkJobs.setUpTwoJobsIfNeeded()
+        let first = WorkHourEntry(date: Date(), hours: 4, minutes: 0)
+        let other = WorkHourEntry(date: Date(), hours: 4, minutes: 0, jobID: "job2")
+        let shifts = [first, other]
+        XCTAssertTrue(WorkJobs.saveAll(shifts))
+        let original = try XCTUnwrap(home.data(forKey: WorkJobs.entriesKey))
+        home.set("20", forKey: "workHourlyRateText")
+        let settings = WorkJobs.defaults(for: "job2")
+        for value: Any in [true, 42, 1.25] as [Any] {
+            settings.set(value, forKey: "workHourlyRateText")
+            XCTAssertNil(WorkJobs.grossPay([other]))
+            XCTAssertNil(WorkJobs.grossPay(shifts))
+            XCTAssertEqual(WorkJobs.grossPay([first]), 80)
+            XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+        }
+    }
+
+    func testStandaloneRateAStaleRepairCannotOverwriteAnotherWrongType() throws {
+        let shifts = [WorkHourEntry(date: Date(), hours: 4, minutes: 0)]
+        XCTAssertTrue(WorkJobs.saveAll(shifts))
+        let original = try XCTUnwrap(home.data(forKey: WorkJobs.entriesKey))
+        let rate = try XCTUnwrap(HourlyRate("25,50"))
+        let key = "workHourlyRateText"
+        home.set(true, forKey: key)
+        let snapshot = WorkJobs.savedRate(for: "job1")
+        for replacement in [1, "", Data([1]), "1"] as [Any] {
+            // Defaults can otherwise coalesce NSNumber(1) with the previous true.
+            home.removeObject(forKey: key)
+            home.set(replacement, forKey: key)
+            XCTAssertFalse(WorkJobs.rateUnchanged(for: "job1", since: snapshot))
+            XCTAssertFalse(WorkJobs.repairRate(rate, for: "job1", replacing: snapshot, shifts: shifts))
+        }
+        home.removeObject(forKey: key)
+        XCTAssertFalse(WorkJobs.rateUnchanged(for: "job1", since: snapshot))
+        home.set(true, forKey: key)
+        XCTAssertTrue(WorkJobs.repairRate(rate, for: "job1", replacing: snapshot, shifts: shifts))
+        XCTAssertEqual(WorkJobs.grossPay(shifts), 102)
+        XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
+    }
+
     func testStandaloneRateRepairKeepsEveryShiftAndTheOtherJob() throws {
         WorkJobs.setUpTwoJobsIfNeeded()
         let first = WorkHourEntry(date: Date(), hours: 4, minutes: 0)
@@ -106,7 +147,7 @@ final class WorkPageJobsTests: XCTestCase {
         home.set("20", forKey: "workHourlyRateText")
         WorkJobs.defaults(for: "job2").set("1,000", forKey: "workHourlyRateText")
         let rate = try XCTUnwrap(HourlyRate("25,50"))
-        XCTAssertTrue(WorkJobs.repairRate(rate, for: "job2", replacing: "1,000", shifts: shifts))
+        XCTAssertTrue(WorkJobs.repairRate(rate, for: "job2", replacing: .text("1,000"), shifts: shifts))
         XCTAssertEqual(WorkJobs.rateText(for: "job1"), "20")
         XCTAssertEqual(WorkJobs.rateText(for: "job2"), "25.50")
         XCTAssertEqual(home.data(forKey: WorkJobs.entriesKey), original)
@@ -118,12 +159,12 @@ final class WorkPageJobsTests: XCTestCase {
         let shift = WorkHourEntry(date: Date(), hours: 1, minutes: 0)
         let rate = try XCTUnwrap(HourlyRate("20"))
         XCTAssertTrue(WorkJobs.saveAll([shift]))
-        XCTAssertFalse(WorkJobs.repairRate(rate, for: "job2", replacing: "", shifts: [shift]))
+        XCTAssertFalse(WorkJobs.repairRate(rate, for: "job2", replacing: .missing, shifts: [shift]))
         home.set("1,000", forKey: "workHourlyRateText")
-        XCTAssertFalse(WorkJobs.repairRate(rate, for: "job1", replacing: "", shifts: [shift]))
-        XCTAssertFalse(WorkJobs.repairRate(rate, for: "job1", replacing: "1,000", shifts: [shift, shift]))
+        XCTAssertFalse(WorkJobs.repairRate(rate, for: "job1", replacing: .missing, shifts: [shift]))
+        XCTAssertFalse(WorkJobs.repairRate(rate, for: "job1", replacing: .text("1,000"), shifts: [shift, shift]))
         home.set(Data([0xff]), forKey: WorkJobs.entriesKey)
-        XCTAssertFalse(WorkJobs.repairRate(rate, for: "job1", replacing: "1,000", shifts: [shift]))
+        XCTAssertFalse(WorkJobs.repairRate(rate, for: "job1", replacing: .text("1,000"), shifts: [shift]))
         XCTAssertEqual(WorkJobs.rateText(for: "job1"), "1,000")
     }
 

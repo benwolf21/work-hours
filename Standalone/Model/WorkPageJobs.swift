@@ -57,18 +57,45 @@ enum WorkJobs {
 
     static func number(of id: String) -> Int { (ids.firstIndex(of: id) ?? ids.count) + 1 }
 
+    enum SavedRate: Equatable {
+        case missing, text(String), malformed(Data), unreadable
+
+        var displayText: String {
+            if case .text(let value) = self { return value }
+            return ""
+        }
+    }
+
+    static func savedRate(for id: String) -> SavedRate {
+        // string(forKey:) can turn a Boolean into a plausible dollar rate.
+        guard let value = defaults(for: id).object(forKey: "workHourlyRateText") else {
+            return .missing
+        }
+        if let text = value as? String { return .text(text) }
+        // Keep the original type for conflict checks. A missing key, an empty
+        // string, true and the number 1 must not authorize the same repair.
+        guard let bytes = try? PropertyListSerialization.data(
+            fromPropertyList: value, format: .binary, options: 0
+        ) else { return .unreadable }
+        return .malformed(bytes)
+    }
+
     static func rateText(for id: String) -> String {
-        defaults(for: id).string(forKey: "workHourlyRateText") ?? ""
+        savedRate(for: id).displayText
+    }
+
+    static func rateUnchanged(for id: String, since previous: SavedRate) -> Bool {
+        previous != .unreadable && savedRate(for: id) == previous
     }
 
     static func hourlyRate(of id: String) -> Double? {
         HourlyRate(rateText(for: id))?.dollars
     }
 
-    static func repairRate(_ rate: HourlyRate, for id: String, replacing previous: String,
+    static func repairRate(_ rate: HourlyRate, for id: String, replacing previous: SavedRate,
                            shifts: [WorkHourEntry]) -> Bool {
         guard ids.contains(id), !entries(for: id, in: shifts).isEmpty,
-              HourlyRate(previous) == nil, rateText(for: id) == previous,
+              HourlyRate(previous.displayText) == nil, rateUnchanged(for: id, since: previous),
               loadLedger() == shifts else { return false }
         defaults(for: id).set(rate.storageText, forKey: "workHourlyRateText")
         return true
