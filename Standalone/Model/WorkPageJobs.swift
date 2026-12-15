@@ -17,6 +17,9 @@ enum WorkJobs {
 
     static func defaults(for id: String?) -> UserDefaults {
         guard let id, id != firstID else { return home }
+        #if SWIFT_PACKAGE
+        if let practice = home as? PracticeDefaults { return practice.settings(for: id) }
+        #endif
         return UserDefaults(suiteName: suitePrefix + id) ?? home
     }
 
