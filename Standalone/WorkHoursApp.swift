@@ -64,6 +64,7 @@ struct ShiftLedger: View {
                     switch WorkJobs.readLedger() {
                     case .success(let saved):
                         shifts = saved
+                        if !WorkJobs.ids.contains(job) { job = WorkJobs.firstID }
                         savedRate = WorkJobs.rateText(for: job)
                         rate = savedRate
                         pauseReason = nil
@@ -131,6 +132,10 @@ struct ShiftLedger: View {
                     Spacer()
                     Button("Add shift") {
                         guard let parsedRate, hours + minutes > 0 else { return }
+                        guard WorkJobs.ids.contains(job) else {
+                            pauseReason = "The selected job is no longer available. Your shift was not saved."
+                            return
+                        }
                         guard WorkJobs.rateText(for: job) == savedRate else {
                             pauseReason = "The saved rate changed. Your shift was not saved."
                             return

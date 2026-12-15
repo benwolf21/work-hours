@@ -47,6 +47,10 @@ Select the affected job, verify its hourly rate against your records and choose 
 
 Run `swift test --filter StandaloneRate` to reproduce the recovery in isolated test storage. The two-job example keeps four hours at $20 intact, replaces an ambiguous rate for two hours with $25.50 and verifies a $131 estimate. The test also compares the saved shift data byte for byte.
 
+**If a shift points to a missing job** · A partial restore can leave a shift and an old rate for Job 2 even though only Job 1 appears in the picker. Previously, two hours at that leftover $25 rate still showed $50. The standalone ledger now pauses editing and withholds that estimate. Keep a copy of the original data. Check the job list and shifts against the same backup before restoring them, then reload and verify the rate. A legacy shift without a job ID still belongs to Job 1.
+
+Run `swift test --filter JobReference` to simulate the mismatch in temporary test storage. Restoring the matching job list brings back the $50 estimate without rewriting the shift.
+
 **If editing pauses** · Reload to check the saved shifts again. A duplicate identifier can make two rows respond to the same removal, even across jobs. An invalid duration can prevent a total from being calculated. The standalone app preserves the saved bytes and reports the problem. Two shifts with the same date and duration remain valid when their identifiers differ. If the warning persists, keep the original and check a known good copy before restoring it. Reload does not repair records.
 
 **Si la saisie est suspendue** · Cliquez sur « Reload saved shifts » pour relire les données. Deux services peuvent avoir la même date et la même durée, mais chacun doit avoir son propre identifiant. Si deux services partagent un identifiant ou si une durée est invalide, l’application conserve les données et signale le problème. Si le message persiste, gardez l’original et vérifiez votre copie de sauvegarde avant de la restaurer. Le rechargement ne répare pas les données.
